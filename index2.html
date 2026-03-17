@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎯 Head Tilt Quiz</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800;900&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--pink:#FF6B9D;--yellow:#FFE66D;--purple:#A855F7;--dark:#1a1a2e;--card-a:#e8f4fd;--card-b:#fde8f4;--correct:#4ade80;--wrong:#f87171;}
+body{font-family:'Be Vietnam Pro',sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 50%,#f093fb 100%);min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;position:relative;}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 20% 20%,rgba(255,107,157,.3) 0%,transparent 50%),radial-gradient(circle at 80% 80%,rgba(78,205,196,.3) 0%,transparent 50%);}
+.bubble{position:fixed;border-radius:50%;opacity:.15;animation:float linear infinite;pointer-events:none;}
+@keyframes float{0%{transform:translateY(100vh) scale(0)}100%{transform:translateY(-100px) scale(1)}}
+.screen{display:none;width:100%;max-width:740px;padding:16px;animation:fadeIn .4s ease;}
+.screen.active{display:flex;flex-direction:column;align-items:center;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+/* SETUP */
+.setup-card{background:rgba(255,255,255,.97);border-radius:28px;padding:32px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.setup-title{font-family:'Baloo 2',cursive;font-size:2.2rem;color:var(--dark);text-align:center;margin-bottom:4px;}
+.setup-sub{text-align:center;color:#888;margin-bottom:24px;font-size:.9rem;}
+.section-label{font-weight:800;color:var(--purple);font-size:.8rem;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;}
+.question-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;margin-bottom:14px;}
+.question-list::-webkit-scrollbar{width:5px;}
+.question-list::-webkit-scrollbar-thumb{background:#ddd;border-radius:10px;}
+.col-headers{display:grid;grid-template-columns:1.4fr 1fr 1fr 56px 32px;gap:8px;margin-bottom:4px;padding:0 2px;}
+.q-label{font-size:.72rem;color:#aaa;text-align:center;}
+.q-item{background:#f8f8ff;border:2px solid #ede9fe;border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:1.4fr 1fr 1fr 56px 32px;gap:8px;align-items:center;transition:border-color .2s;}
+.q-item:hover{border-color:var(--purple);}
+.q-item input,.q-item select{border:1.5px solid #e0e0e0;border-radius:8px;padding:6px 8px;font-family:'Be Vietnam Pro',sans-serif;font-size:.85rem;background:white;outline:none;width:100%;}
+.q-item input:focus,.q-item select:focus{border-color:var(--purple);}
+.btn-del{background:#fee2e2;border:none;border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:.9rem;display:flex;align-items:center;justify-content:center;}
+.btn-del:hover{background:#fca5a5;}
+.btn-add{border:2px dashed var(--purple);background:transparent;color:var(--purple);border-radius:12px;padding:9px;width:100%;cursor:pointer;font-family:'Be Vietnam Pro',sans-serif;font-weight:700;font-size:.88rem;margin-bottom:18px;}
+.btn-add:hover{background:#f5f3ff;}
+.btn-start{background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;border-radius:14px;padding:15px 40px;font-family:'Baloo 2',cursive;font-size:1.25rem;cursor:pointer;width:100%;box-shadow:0 8px 24px rgba(118,75,162,.4);}
+.btn-start:hover{transform:translateY(-2px);}
+
+/* PERMISSION */
+.perm-card{background:rgba(255,255,255,.97);border-radius:28px;padding:40px 36px;width:100%;max-width:440px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.perm-icon{font-size:4rem;margin-bottom:12px;}
+.perm-title{font-family:'Baloo 2',cursive;font-size:1.8rem;color:var(--dark);margin-bottom:8px;}
+.perm-desc{color:#555;font-size:.92rem;line-height:1.6;margin-bottom:20px;}
+.perm-steps{background:#f5f3ff;border-radius:14px;padding:16px 20px;margin-bottom:20px;text-align:left;}
+.perm-steps p{color:#555;font-size:.85rem;margin-bottom:8px;}
+.perm-steps p:last-child{margin-bottom:0;}
+.err-msg{background:#fee2e2;border-radius:10px;padding:12px 14px;color:#dc2626;font-size:.83rem;margin-bottom:16px;display:none;text-align:left;line-height:1.5;}
+.btn-allow{background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;border-radius:14px;padding:14px 36px;font-family:'Baloo 2',cursive;font-size:1.15rem;cursor:pointer;width:100%;box-shadow:0 8px 24px rgba(118,75,162,.4);margin-bottom:12px;transition:transform .2s;}
+.btn-allow:hover:not(:disabled){transform:translateY(-2px);}
+.btn-allow:disabled{opacity:.7;cursor:not-allowed;}
+.btn-skip{background:transparent;color:#999;border:none;font-family:'Be Vietnam Pro',sans-serif;font-size:.85rem;cursor:pointer;text-decoration:underline;}
+
+/* GAME */
+.hud{display:flex;justify-content:space-between;width:100%;margin-bottom:12px;}
+.hud-badge{background:rgba(255,255,255,.9);border-radius:20px;padding:7px 16px;font-weight:800;font-size:.88rem;box-shadow:0 4px 12px rgba(0,0,0,.1);}
+.hud-badge.pink{color:var(--pink);}
+.hud-badge.indigo{color:#4338ca;}
+.progress-bar-wrap{width:100%;background:rgba(255,255,255,.3);border-radius:20px;height:7px;margin-bottom:14px;overflow:hidden;}
+.progress-bar-fill{height:100%;background:var(--yellow);border-radius:20px;transition:width .5s ease;box-shadow:0 0 10px rgba(255,230,109,.8);}
+.question-card{background:rgba(255,255,255,.97);border-radius:22px;padding:24px 28px;width:100%;text-align:center;box-shadow:0 16px 50px rgba(0,0,0,.15);margin-bottom:14px;}
+.question-text{font-family:'Baloo 2',cursive;font-size:1.9rem;color:var(--dark);line-height:1.25;}
+.answers-row{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;width:100%;align-items:center;}
+.answer-card{background:rgba(255,255,255,.95);border-radius:18px;padding:20px 14px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.1);border:3px solid transparent;transition:all .3s;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;}
+.answer-card.left{background:var(--card-a);border-color:rgba(102,126,234,.2);}
+.answer-card.right{background:var(--card-b);border-color:rgba(255,107,157,.2);}
+.answer-card.sel-left{border-color:#667eea;transform:scale(1.03);box-shadow:0 12px 36px rgba(102,126,234,.4);}
+.answer-card.sel-right{border-color:var(--pink);transform:scale(1.03);box-shadow:0 12px 36px rgba(255,107,157,.4);}
+.answer-card.correct{background:#dcfce7!important;border-color:var(--correct)!important;animation:pulse-ok .5s ease;}
+.answer-card.wrong{background:#fee2e2!important;border-color:var(--wrong)!important;animation:shake .4s ease;}
+@keyframes pulse-ok{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.answer-label{font-size:1.5rem;font-weight:900;color:#4338ca;font-family:'Baloo 2',cursive;}
+.answer-card.right .answer-label{color:var(--pink);}
+.answer-text{font-weight:800;font-size:1.05rem;color:var(--dark);}
+.center-col{display:flex;flex-direction:column;align-items:center;gap:8px;}
+.timer-circle{width:52px;height:52px;position:relative;}
+.timer-circle svg{transform:rotate(-90deg);}
+.timer-circle circle{fill:none;stroke-width:5;stroke-linecap:round;}
+.timer-bg{stroke:rgba(255,255,255,.3);}
+.timer-fg{stroke:var(--yellow);filter:drop-shadow(0 0 4px rgba(255,230,109,.8));transition:stroke-dashoffset 1s linear,stroke .3s;}
+.timer-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Baloo 2',cursive;font-size:1.25rem;color:white;}
+.cam-wrap{width:120px;height:120px;border-radius:50%;overflow:hidden;border:4px solid white;box-shadow:0 8px 24px rgba(0,0,0,.2);position:relative;background:#111;}
+#gameVideo{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
+.tilt-indicator{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:white;font-size:.62rem;font-weight:700;padding:3px 7px;border-radius:20px;white-space:nowrap;}
+.hold-bar-wrap{width:100%;height:9px;background:rgba(255,255,255,.3);border-radius:20px;overflow:hidden;}
+.hold-bar-fill{height:100%;background:white;border-radius:20px;width:0%;transition:width .08s linear;}
+.hold-label{color:rgba(255,255,255,.9);font-size:.78rem;font-weight:700;text-align:center;}
+.key-hint{background:rgba(255,255,255,.15);border-radius:10px;padding:8px 14px;color:rgba(255,255,255,.9);font-size:.78rem;text-align:center;margin-top:8px;width:100%;display:none;}
+.kbd{background:rgba(255,255,255,.3);border-radius:6px;padding:2px 7px;font-weight:800;}
+.nocam-icon{font-size:2.5rem;line-height:1;}
+
+/* FEEDBACK */
+.feedback-toast{position:fixed;top:28px;left:50%;transform:translateX(-50%) translateY(-80px);background:white;border-radius:16px;padding:13px 26px;font-family:'Baloo 2',cursive;font-size:1.3rem;box-shadow:0 12px 36px rgba(0,0,0,.15);transition:transform .4s cubic-bezier(.34,1.56,.64,1);z-index:999;pointer-events:none;}
+.feedback-toast.show{transform:translateX(-50%) translateY(0);}
+.feedback-toast.ok{color:#16a34a;border:3px solid #4ade80;}
+.feedback-toast.fail{color:#dc2626;border:3px solid #f87171;}
+
+/* RESULT */
+.result-card{background:rgba(255,255,255,.97);border-radius:28px;padding:36px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.result-emoji{font-size:3.8rem;margin-bottom:8px;}
+.result-title{font-family:'Baloo 2',cursive;font-size:2rem;color:var(--dark);margin-bottom:4px;}
+.result-score{font-family:'Baloo 2',cursive;font-size:3.2rem;background:linear-gradient(135deg,#667eea,#f093fb);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin:8px 0;}
+.result-sub{color:#888;margin-bottom:24px;font-size:.92rem;}
+.review-list{text-align:left;max-height:240px;overflow-y:auto;margin-bottom:20px;display:flex;flex-direction:column;gap:7px;}
+.review-item{background:#f8f8ff;border-radius:11px;padding:9px 13px;font-size:.85rem;display:flex;align-items:flex-start;gap:7px;}
+.review-item .q{font-weight:700;color:#333;}
+.review-item .ans{color:#666;font-size:.8rem;}
+.btn-row{display:flex;gap:10px;}
+.btn-retry{flex:1;background:linear-gradient(135deg,#667eea,#764ba2);color:white;border:none;border-radius:13px;padding:13px;font-family:'Baloo 2',cursive;font-size:1.05rem;cursor:pointer;}
+.btn-retry:hover{transform:translateY(-2px);}
+.btn-edit{flex:1;background:white;color:var(--purple);border:2px solid var(--purple);border-radius:13px;padding:13px;font-family:'Baloo 2',cursive;font-size:1.05rem;cursor:pointer;}
+.btn-edit:hover{background:#f5f3ff;}
+.cp{position:fixed;pointer-events:none;animation:cf 3s linear forwards;z-index:9999;}
+@keyframes cf{0%{transform:translateY(-50px) rotate(0);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* IMAGE UPLOAD */
+.col-headers{grid-template-columns:1.4fr 1fr 1fr 56px 36px 32px!important;}
+.q-item{grid-template-columns:1.4fr 1fr 1fr 56px 36px 32px!important;}
+.img-upload-btn{width:36px;height:36px;border-radius:8px;border:1.5px dashed #c4b5fd;background:#f5f3ff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1rem;transition:all .2s;flex-shrink:0;position:relative;overflow:hidden;}
+.img-upload-btn:hover{background:#ede9fe;border-color:var(--purple);}
+.img-upload-btn.has-img{border-style:solid;border-color:#7c3aed;}
+.img-upload-btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.img-thumb{width:28px;height:28px;border-radius:5px;object-fit:cover;pointer-events:none;}
+.question-img-wrap{width:100%;overflow:hidden;border-radius:14px;margin-bottom:12px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;}
+.question-img-wrap img{max-width:100%;max-height:220px;object-fit:contain;border-radius:14px;display:block;}
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div class="screen active" id="setupScreen">
+  <div class="setup-card">
+    <div class="setup-title">🎯 Head Tilt Quiz</div>
+    <div class="setup-sub">Nghiêng đầu trái/phải để chọn đáp án — không cần tay!</div>
+    <div class="section-label">📝 Danh sách câu hỏi</div>
+    <div class="col-headers">
+      <div class="q-label">Câu hỏi</div>
+      <div class="q-label">Đáp án A (trái)</div>
+      <div class="q-label">Đáp án B (phải)</div>
+      <div class="q-label">Đúng</div>
+      <div class="q-label">Ảnh</div>
+      <div></div>
+    </div>
+    <div class="question-list" id="questionList"></div>
+    <button class="btn-add" onclick="addQuestion()">＋ Thêm câu hỏi</button>
+    <button class="btn-start" onclick="startGame()">🚀 Bắt đầu chơi!</button>
+  </div>
+</div>
+
+<!-- PERMISSION -->
+<div class="screen" id="permScreen">
+  <div class="perm-card">
+    <div class="perm-icon">📷</div>
+    <div class="perm-title">Cần quyền Camera</div>
+    <div class="perm-desc">Game nhận diện hướng nghiêng đầu qua camera. Bấm nút bên dưới rồi chọn <b>"Cho phép"</b> khi trình duyệt hỏi.</div>
+    <div class="perm-steps">
+      <p>🔒 Nếu bị từ chối: bấm vào biểu tượng camera/khóa trên thanh địa chỉ → Cho phép → Tải lại trang</p>
+      <p>🌐 Nếu mở bằng <b>file://</b>: upload lên <b>netlify.app</b> để camera hoạt động</p>
+      <p>⌨️ Hoặc chơi không cần camera bằng phím <b>← →</b></p>
+    </div>
+    <div class="err-msg" id="errMsg"></div>
+    <button class="btn-allow" id="btnAllow" onclick="requestCamera()">📷 Bật Camera &amp; Chơi</button>
+    <br>
+    <button class="btn-skip" onclick="startWithoutCamera()">Chơi bằng bàn phím (không cần camera)</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div class="screen" id="gameScreen">
+  <div class="hud">
+    <div class="hud-badge pink" id="hudQ">Câu 1/5</div>
+    <div class="hud-badge indigo" id="hudScore">⭐ 0</div>
+  </div>
+  <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBar"></div></div>
+  <div class="question-card">
+    <div class="question-img-wrap" id="questionImgWrap" style="display:none;"><img id="questionImg" src="" alt=""></div>
+    <div class="question-text" id="questionText">...</div>
+  </div>
+  <div class="answers-row">
+    <div class="answer-card left" id="cardA">
+      <div class="answer-label">👈 A</div>
+      <div class="answer-text" id="ansA">...</div>
+    </div>
+    <div class="center-col">
+      <div class="timer-circle">
+        <svg width="52" height="52" viewBox="0 0 52 52">
+          <circle class="timer-bg" cx="26" cy="26" r="22"/>
+          <circle class="timer-fg" id="timerCircle" cx="26" cy="26" r="22" stroke-dasharray="138.2" stroke-dashoffset="0"/>
+        </svg>
+        <div class="timer-num" id="timerNum">10</div>
+      </div>
+      <div class="cam-wrap" id="camWrap">
+        <video id="gameVideo" autoplay muted playsinline></video>
+        <div class="tilt-indicator" id="tiltIndicator">↔ giữa</div>
+      </div>
+      <div class="nocam-icon" id="nocamIcon" style="display:none;">⌨️</div>
+      <div class="hold-bar-wrap"><div class="hold-bar-fill" id="holdBar"></div></div>
+      <div class="hold-label" id="holdLabel">Giữ 1.5s để xác nhận</div>
+    </div>
+    <div class="answer-card right" id="cardB">
+      <div class="answer-label">B 👉</div>
+      <div class="answer-text" id="ansB">...</div>
+    </div>
+  </div>
+  <div class="key-hint" id="keyHint">
+    <span class="kbd">←</span> chọn A &nbsp;|&nbsp; <span class="kbd">→</span> chọn B &nbsp;|&nbsp; <span class="kbd">Enter</span> xác nhận
+  </div>
+</div>
+
+<!-- RESULT -->
+<div class="screen" id="resultScreen">
+  <div class="result-card">
+    <div class="result-emoji" id="rEmoji">🏆</div>
+    <div class="result-title" id="rTitle">Xuất sắc!</div>
+    <div class="result-score" id="rScore">5/5</div>
+    <div class="result-sub" id="rSub">Bạn thật tuyệt!</div>
+    <div class="section-label">📋 Chi tiết</div>
+    <div class="review-list" id="reviewList"></div>
+    <div class="btn-row">
+      <button class="btn-retry" onclick="retryGame()">🔄 Chơi lại</button>
+      <button class="btn-edit" onclick="goSetup()">✏️ Sửa câu hỏi</button>
+    </div>
+  </div>
+</div>
+
+<div class="feedback-toast" id="feedbackToast"></div>
+
+<script>
+// Bubbles
+for(let i=0;i<12;i++){const b=document.createElement('div');b.className='bubble';const sz=20+Math.random()*80;b.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;background:rgba(255,255,255,.6);animation-duration:${8+Math.random()*14}s;animation-delay:${Math.random()*10}s;`;document.body.appendChild(b);}
+
+// State
+let questions=[
+  {q:"Thủ đô của Việt Nam là?",a:"Hà Nội",b:"TP. Hồ Chí Minh",correct:"A",img:null},
+  {q:"2 × 8 = ?",a:"16",b:"14",correct:"A",img:null},
+  {q:"Con gì sủa?",a:"Chó",b:"Mèo",correct:"A",img:null},
+  {q:"Mặt trời mọc hướng nào?",a:"Đông",b:"Tây",correct:"A",img:null},
+  {q:"Nước sôi ở bao nhiêu độ C?",a:"100°C",b:"90°C",correct:"A",img:null},
+];
+let gameQ=[],curQ=0,score=0,results=[];
+let timerInt=null,timeLeft=45;
+let stream=null,faceMesh=null,mpCam=null;
+let confirmed=false,noCam=false;
+let tiltHist=[],lastDir=null,holdStart=null;
+const HOLD=1500;
+let kbSel=null;
+
+// Keyboard
+document.addEventListener('keydown',e=>{
+  if(!document.getElementById('gameScreen').classList.contains('active')||confirmed)return;
+  if(e.key==='ArrowLeft'){kbSel='A';highlightKb();}
+  else if(e.key==='ArrowRight'){kbSel='B';highlightKb();}
+  else if(e.key==='Enter'&&kbSel){confirmAnswer(kbSel);}
+});
+function highlightKb(){
+  if(confirmed)return;
+  document.getElementById('cardA').classList.toggle('sel-left',kbSel==='A');
+  document.getElementById('cardB').classList.toggle('sel-right',kbSel==='B');
+  document.getElementById('holdLabel').textContent=`Nhấn Enter để xác nhận ${kbSel==='A'?'A 👈':'👉 B'}`;
+}
+
+// Setup
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function renderSetup(){
+  const list=document.getElementById('questionList');list.innerHTML='';
+  questions.forEach((q,i)=>{
+    const row=document.createElement('div');row.className='q-item';
+    const hasImg=!!q.img;
+    row.innerHTML=`<input type="text" placeholder="Câu hỏi..." value="${esc(q.q)}" oninput="questions[${i}].q=this.value"><input type="text" placeholder="Đáp án A" value="${esc(q.a)}" oninput="questions[${i}].a=this.value"><input type="text" placeholder="Đáp án B" value="${esc(q.b)}" oninput="questions[${i}].b=this.value"><select onchange="questions[${i}].correct=this.value"><option value="A"${q.correct==='A'?' selected':''}>A ✓</option><option value="B"${q.correct==='B'?' selected':''}>B ✓</option></select><div class="img-upload-btn${hasImg?' has-img':''}" title="${hasImg?'Đổi ảnh':'Thêm ảnh'}">${hasImg?`<img class="img-thumb" src="${q.img}">`:'🖼️'}<input type="file" accept="image/*" onchange="handleImg(event,${i})"></div><button class="btn-del" onclick="removeQ(${i})">🗑</button>`;
+    list.appendChild(row);
+  });
+}
+function handleImg(event,i){
+  const file=event.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    questions[i].img=e.target.result;
+    renderSetup();
+  };
+  reader.readAsDataURL(file);
+}
+function addQuestion(){questions.push({q:'',a:'',b:'',correct:'A',img:null});renderSetup();document.getElementById('questionList').scrollTop=9999;}
+function removeQ(i){questions.splice(i,1);renderSetup();}
+renderSetup();
+
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+
+function startGame(){
+  gameQ=questions.filter(q=>q.q.trim()&&q.a.trim()&&q.b.trim());
+  if(!gameQ.length){alert('Vui lòng thêm ít nhất 1 câu hỏi!');return;}
+  gameQ=[...gameQ].sort(()=>Math.random()-.5);
+  curQ=0;score=0;results=[];
+  document.getElementById('errMsg').style.display='none';
+  document.getElementById('btnAllow').textContent='📷 Bật Camera & Chơi';
+  document.getElementById('btnAllow').disabled=false;
+  showScreen('permScreen');
+}
+
+// Camera
+async function requestCamera(){
+  const btn=document.getElementById('btnAllow');
+  const err=document.getElementById('errMsg');
+  btn.textContent='⏳ Đang kết nối camera...';
+  btn.disabled=true;
+  err.style.display='none';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
+    noCam=false;
+    launchGame();
+  }catch(e){
+    btn.textContent='📷 Thử lại';
+    btn.disabled=false;
+    let msg='';
+    if(e.name==='NotAllowedError'||e.name==='PermissionDeniedError')
+      msg='❌ Quyền camera bị từ chối.\n→ Bấm vào biểu tượng 🔒 hoặc 📷 trên thanh địa chỉ trình duyệt → Đặt Camera = "Cho phép" → Tải lại trang.\n\nHoặc upload file lên netlify.app rồi mở bằng link https://...';
+    else if(e.name==='NotFoundError')
+      msg='❌ Không tìm thấy camera. Hãy kết nối webcam và thử lại.';
+    else if(e.name==='NotReadableError')
+      msg='❌ Camera đang được ứng dụng khác chiếm dụng. Đóng các ứng dụng đang dùng camera rồi thử lại.';
+    else if(location.protocol==='file:')
+      msg='❌ Trình duyệt chặn camera khi mở file trực tiếp (file://). Hãy upload lên netlify.app để chơi đầy đủ.';
+    else
+      msg='❌ Lỗi: '+e.message+'\n('+e.name+')';
+    err.textContent=msg;
+    err.style.display='block';
+  }
+}
+
+function startWithoutCamera(){noCam=true;stream=null;launchGame();}
+
+function launchGame(){
+  showScreen('gameScreen');
+  const camWrap=document.getElementById('camWrap');
+  const nocamIcon=document.getElementById('nocamIcon');
+  const keyHint=document.getElementById('keyHint');
+  if(noCam){
+    camWrap.style.display='none';
+    nocamIcon.style.display='block';
+    keyHint.style.display='block';
+  }else{
+    camWrap.style.display='';
+    nocamIcon.style.display='none';
+    keyHint.style.display='none';
+    initFaceMesh();
+  }
+  loadQuestion();
+}
+
+function initFaceMesh(){
+  const vid=document.getElementById('gameVideo');
+  vid.srcObject=stream;
+
+  // Check if MediaPipe loaded
+  if(typeof FaceMesh==='undefined'||typeof Camera==='undefined'){
+    console.warn('MediaPipe not loaded, falling back to pixel analysis');
+    vid.play();
+    initPixelDetection(vid);
+    return;
+  }
+
+  faceMesh=new FaceMesh({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`});
+  faceMesh.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
+  faceMesh.onResults(onFaceResults);
+  mpCam=new Camera(vid,{onFrame:async()=>{if(faceMesh)await faceMesh.send({image:vid});},width:640,height:480});
+  mpCam.start();
+}
+
+// Fallback: pixel-based detection
+let pixelCanvas,pixelCtx,pixelLoop=false;
+function initPixelDetection(vid){
+  pixelCanvas=document.createElement('canvas');pixelCanvas.width=320;pixelCanvas.height=240;
+  pixelCtx=pixelCanvas.getContext('2d');
+  pixelLoop=true;
+  (function loop(){
+    if(!pixelLoop)return;
+    if(vid.readyState>=2){
+      pixelCtx.drawImage(vid,0,0,320,240);
+      processTilt(pixelEstimateTilt());
+    }
+    requestAnimationFrame(loop);
+  })();
+}
+function pixelEstimateTilt(){
+  try{
+    const eyeY=Math.floor(240*.35),stripH=30;
+    const data=pixelCtx.getImageData(40,eyeY-stripH/2,240,stripH).data;
+    let wX=0,tot=0;
+    for(let x=0;x<240;x++){for(let y=0;y<stripH;y++){
+      const idx=(y*240+x)*4;const r=data[idx],g=data[idx+1],b=data[idx+2];
+      const skin=(r>100&&g>60&&b>40&&r>g&&r>b&&(r-g)>15)?1:0;
+      const br=(r+g+b)/3*skin;wX+=x*br;tot+=br;
+    }}
+    if(tot===0)return'center';
+    const cx=wX/tot/240-.5;
+    if(cx<-.07)return'B';if(cx>.07)return'A';return'center';
+  }catch{return'center';}
+}
+
+function onFaceResults(results){
+  if(confirmed||noCam)return;
+  if(!results.multiFaceLandmarks||!results.multiFaceLandmarks.length){processTilt('center');return;}
+  const lm=results.multiFaceLandmarks[0];
+  // Left eye outer: 33, Right eye outer: 263
+  // Eye y-diff to detect tilt
+  const ly=lm[33].y,ry=lm[263].y;
+  const diff=ly-ry; // positive = left eye lower = tilting right
+  if(diff>0.025)processTilt('B');
+  else if(diff<-0.025)processTilt('A');
+  else processTilt('center');
+}
+
+function stopCamera(){
+  pixelLoop=false;
+  if(mpCam){try{mpCam.stop();}catch(e){}}
+  if(faceMesh){try{faceMesh.close();}catch(e){}}
+  if(stream){stream.getTracks().forEach(t=>t.stop());}
+  mpCam=null;faceMesh=null;stream=null;
+}
+
+function processTilt(dir){
+  if(confirmed)return;
+  tiltHist.push(dir);if(tiltHist.length>8)tiltHist.shift();
+  const c={A:0,B:0,center:0};tiltHist.forEach(d=>c[d]++);
+  const smooth=Object.keys(c).reduce((a,b)=>c[a]>c[b]?a:b);
+  const ind=document.getElementById('tiltIndicator');
+  const hBar=document.getElementById('holdBar');
+  const hLabel=document.getElementById('holdLabel');
+  if(smooth==='A'){ind.textContent='⬅ Trái (A)';ind.style.background='rgba(102,126,234,.85)';}
+  else if(smooth==='B'){ind.textContent='Phải (B) ➡';ind.style.background='rgba(255,107,157,.85)';}
+  else{ind.textContent='↔ Giữa';ind.style.background='rgba(0,0,0,.6)';}
+  document.getElementById('cardA').classList.toggle('sel-left',smooth==='A');
+  document.getElementById('cardB').classList.toggle('sel-right',smooth==='B');
+  if(smooth==='center'){lastDir=null;holdStart=null;hBar.style.width='0%';hLabel.textContent='Giữ 1.5s để xác nhận';return;}
+  if(smooth!==lastDir){lastDir=smooth;holdStart=Date.now();}
+  const el=Date.now()-holdStart;
+  hBar.style.width=Math.min(el/HOLD*100,100)+'%';
+  hLabel.textContent=smooth==='A'?`⬅ Giữ A... ${((HOLD-el)/1000).toFixed(1)}s`:`Giữ B... ➡ ${((HOLD-el)/1000).toFixed(1)}s`;
+  if(el>=HOLD)confirmAnswer(smooth);
+}
+
+function loadQuestion(){
+  confirmed=false;lastDir=null;holdStart=null;tiltHist=[];kbSel=null;
+  const q=gameQ[curQ];
+  document.getElementById('questionText').textContent=q.q;
+  document.getElementById('ansA').textContent=q.a;
+  document.getElementById('ansB').textContent=q.b;
+  document.getElementById('hudQ').textContent=`Câu ${curQ+1}/${gameQ.length}`;
+  document.getElementById('hudScore').textContent=`⭐ ${score}`;
+  document.getElementById('progressBar').style.width=`${curQ/gameQ.length*100}%`;
+  document.getElementById('holdBar').style.width='0%';
+  document.getElementById('holdLabel').textContent=noCam?'Nhấn ← → rồi Enter để chọn':'Giữ 1.5s để xác nhận';
+  ['cardA','cardB'].forEach(id=>{const c=document.getElementById(id);c.className='answer-card '+(id==='cardA'?'left':'right');});
+  // Show image if available
+  const imgWrap=document.getElementById('questionImgWrap');
+  const imgEl=document.getElementById('questionImg');
+  if(q.img){imgEl.src=q.img;imgWrap.style.display='flex';}
+  else{imgWrap.style.display='none';imgEl.src='';}
+  startTimer();
+}
+
+function startTimer(){
+  timeLeft=45;clearInterval(timerInt);updateTimer();
+  timerInt=setInterval(()=>{timeLeft--;updateTimer();if(timeLeft<=0){clearInterval(timerInt);if(!confirmed)timeOut();}},1000);
+}
+function updateTimer(){
+  document.getElementById('timerNum').textContent=timeLeft;
+  const r=22,circ=2*Math.PI*r;
+  const fg=document.getElementById('timerCircle');
+  fg.style.strokeDashoffset=circ*(1-timeLeft/45);
+  fg.style.stroke=timeLeft<=5?'#f87171':timeLeft<=15?'#fb923c':'#FFE66D';
+}
+function timeOut(){
+  confirmed=true;
+  showFeedback(false,'⏰ Hết giờ!');
+  document.getElementById('cardA').classList.add('wrong');
+  document.getElementById('cardB').classList.add('wrong');
+  results.push({q:gameQ[curQ],chosen:null,correct:false});
+  setTimeout(nextQ,1800);
+}
+function confirmAnswer(choice){
+  if(confirmed)return;
+  confirmed=true;clearInterval(timerInt);tiltHist=[];kbSel=null;
+  const q=gameQ[curQ];const ok=choice===q.correct;if(ok)score++;
+  document.getElementById(choice==='A'?'cardA':'cardB').classList.add(ok?'correct':'wrong');
+  if(!ok)document.getElementById(q.correct==='A'?'cardA':'cardB').classList.add('correct');
+  results.push({q,chosen:choice,correct:ok});
+  showFeedback(ok,ok?'✓ Đúng rồi! 🎉':`✗ Sai! Đáp án: ${q.correct==='A'?q.a:q.b}`);
+  setTimeout(nextQ,2000);
+}
+function nextQ(){curQ++;if(curQ>=gameQ.length)endGame();else loadQuestion();}
+function showFeedback(ok,msg){
+  const t=document.getElementById('feedbackToast');
+  t.textContent=msg;t.className='feedback-toast show '+(ok?'ok':'fail');
+  setTimeout(()=>t.classList.remove('show'),1800);
+}
+function endGame(){
+  stopCamera();
+  const pct=Math.round(score/gameQ.length*100);
+  document.getElementById('rScore').textContent=`${score} / ${gameQ.length}`;
+  let emoji,title,sub;
+  if(pct===100){emoji='🏆';title='Hoàn hảo!';sub='Đúng tất cả! Bạn quá giỏi!';}
+  else if(pct>=80){emoji='🌟';title='Tuyệt vời!';sub=`Còn ${gameQ.length-score} câu sai. Cố thêm nhé!`;}
+  else if(pct>=60){emoji='😊';title='Khá tốt!';sub='Một chút nữa là giỏi rồi!';}
+  else if(pct>=40){emoji='😅';title='Cần cố gắng!';sub='Thử lại để cải thiện nhé!';}
+  else{emoji='💪';title='Đừng bỏ cuộc!';sub='Xem lại câu hỏi và thử lại!';}
+  document.getElementById('rEmoji').textContent=emoji;
+  document.getElementById('rTitle').textContent=title;
+  document.getElementById('rSub').textContent=sub;
+  const rl=document.getElementById('reviewList');rl.innerHTML='';
+  results.forEach(r=>{
+    const item=document.createElement('div');item.className='review-item';
+    const chosen=r.chosen?(r.chosen==='A'?r.q.a:r.q.b):'(Hết giờ)';
+    const correct=r.q.correct==='A'?r.q.a:r.q.b;
+    item.innerHTML=`<span>${r.correct?'✅':'❌'}</span><div><div class="q">${r.q.q}</div><div class="ans">Bạn chọn: <b>${chosen}</b>${!r.correct?` • Đúng: <b>${correct}</b>`:''}</div></div>`;
+    rl.appendChild(item);
+  });
+  showScreen('resultScreen');
+  if(pct>=60)confetti();
+}
+function confetti(){
+  const cols=['#667eea','#f093fb','#FFE66D','#4ECDC4','#FF6B9D'];
+  for(let i=0;i<60;i++)setTimeout(()=>{
+    const c=document.createElement('div');c.className='cp';
+    const sz=8+Math.random()*8;
+    c.style.cssText=`left:${Math.random()*100}vw;background:${cols[i%5]};width:${sz}px;height:${sz}px;border-radius:${Math.random()>.5?'50%':'2px'};animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*.8}s;`;
+    document.body.appendChild(c);setTimeout(()=>c.remove(),4000);
+  },i*25);
+}
+function retryGame(){
+  curQ=0;score=0;results=[];
+  gameQ=[...gameQ].sort(()=>Math.random()-.5);
+  document.getElementById('errMsg').style.display='none';
+  document.getElementById('btnAllow').textContent='📷 Bật Camera & Chơi';
+  document.getElementById('btnAllow').disabled=false;
+  showScreen('permScreen');
+}
+function goSetup(){stopCamera();showScreen('setupScreen');renderSetup();}
+</script>
+</body>
+</html>
